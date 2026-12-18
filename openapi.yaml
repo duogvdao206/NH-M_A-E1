@@ -1,0 +1,275 @@
+openapi: 3.0.3
+info:
+  title: EventHub - E1 Event Service API
+  description: API quản lý thông tin sự kiện thuộc Đội A (Provider E1)
+  version: 1.2.0
+
+servers:
+  - url: http://26.203.25.171:8001
+    description: Radmin VPN - May provider E1 (API that)
+  - url: http://localhost:8001
+    description: Local Server
+
+paths:
+  /health:
+    get:
+      summary: Kiểm tra trạng thái hoạt động của service E1
+      responses:
+        '200':
+          description: Service đang hoạt động bình thường
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: UP
+                  service:
+                    type: string
+                    example: E1-EventService
+        '500':
+          description: Lỗi máy chủ nội bộ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "INTERNAL_ERROR"
+                message: "Lỗi máy chủ nội bộ"
+        '503':
+          description: Dịch vụ tạm thời không sẵn sàng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "SERVICE_UNAVAILABLE"
+                message: "Service E1 đang bảo trì hoặc mất kết nối cơ sở dữ liệu"
+
+  /v1/events:
+    get:
+      summary: Lấy danh sách sự kiện
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [OPEN, CLOSED]
+          description: Lọc theo trạng thái sự kiện
+      responses:
+        '200':
+          description: Trả về danh sách sự kiện thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Event'
+        '400':
+          description: Tham số lọc (query parameter) không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "INVALID_QUERY"
+                message: "Tham số status chỉ chấp nhận OPEN hoặc CLOSED"
+        '401':
+          description: Chưa xác thực (thiếu hoặc sai token)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "UNAUTHORIZED"
+                message: "Vui lòng đăng nhập để thực hiện thao tác này"
+        '404':
+          description: Không tìm thấy sự kiện nào
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "NOT_FOUND"
+                message: "Không tìm thấy sự kiện phù hợp"
+        '500':
+          description: Lỗi máy chủ nội bộ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "INTERNAL_ERROR"
+                message: "Lỗi máy chủ nội bộ"
+
+    post:
+      summary: Tạo một sự kiện mới
+      description: >
+        Cần header Authorization: Bearer <token>. Token mô phỏng của bài lab:
+        demo-admin (ban tổ chức, được tạo sự kiện), demo-viewer (chỉ xem, bị 403).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEventRequest'
+      responses:
+        '201':
+          description: Tạo sự kiện thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          description: Dữ liệu đầu vào không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "INVALID_INPUT"
+                message: "Thiếu thông tin bắt buộc hoặc dữ liệu sai định dạng"
+        '401':
+          description: Chưa xác thực (thiếu hoặc sai token)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "UNAUTHORIZED"
+                message: "Vui lòng đăng nhập để tạo sự kiện"
+        '403':
+          description: Không có quyền truy cập
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "FORBIDDEN"
+                message: "Chỉ ban tổ chức mới có quyền tạo sự kiện mới"
+        '409':
+          description: Trùng tên sự kiện và thời gian tổ chức
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "EVENT_CONFLICT"
+                message: "Sự kiện đã tồn tại vào khung giờ này"
+        '415':
+          description: Định dạng dữ liệu gửi lên không được hỗ trợ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "UNSUPPORTED_MEDIA_TYPE"
+                message: "Content-Type phải là application/json"
+        '422':
+          description: Dữ liệu sai quy tắc nghiệp vụ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "UNPROCESSABLE_ENTITY"
+                message: "Thời gian bắt đầu sự kiện phải ở tương lai"
+        '500':
+          description: Lỗi máy chủ nội bộ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "INTERNAL_ERROR"
+                message: "Lỗi máy chủ nội bộ"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token mô phỏng demo-admin / demo-viewer (không phải JWT)
+  schemas:
+    Event:
+      type: object
+      required:
+        - id
+        - title
+        - startTime
+        - location
+        - capacity
+        - availableSeats
+        - status
+      properties:
+        id:
+          type: string
+          example: "evt_001"
+        title:
+          type: string
+          example: "Tech Talk: Kiến trúc Microservices"
+        description:
+          type: string
+          example: "Chia sẻ kinh nghiệm thiết kế và triển khai hệ thống phân tán thực tế."
+        startTime:
+          type: string
+          format: date-time
+          example: "2026-12-20T08:30:00Z"
+        location:
+          type: string
+          example: "Hội trường Tầng 5"
+        capacity:
+          type: integer
+          minimum: 1
+          example: 150
+        availableSeats:
+          type: integer
+          minimum: 0
+          example: 120
+        status:
+          type: string
+          enum: [OPEN, CLOSED]
+          example: "OPEN"
+
+    CreateEventRequest:
+      type: object
+      required:
+        - title
+        - startTime
+        - location
+        - capacity
+      properties:
+        title:
+          type: string
+          example: "Tech Talk: Kiến trúc Microservices"
+        description:
+          type: string
+          example: "Chia sẻ kinh nghiệm thiết kế và triển khai hệ thống phân tán thực tế."
+        startTime:
+          type: string
+          format: date-time
+          example: "2026-12-20T08:30:00Z"
+        location:
+          type: string
+          example: "Hội trường Tầng 5"
+        capacity:
+          type: integer
+          minimum: 1
+          example: 150
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          example: "INVALID_INPUT"
+        message:
+          type: string
+          example: "Thiếu thông tin bắt buộc hoặc dữ liệu sai định dạng"
