@@ -1,0 +1,9 @@
+environment.json
+.env
+*.db
+*.sqlite3
+__pycache__/
+venv/
+*.log
+body.json
+ok.json

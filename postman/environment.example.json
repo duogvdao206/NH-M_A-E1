@@ -1,0 +1,10 @@
+{
+  "name": "E1 - mau",
+  "values": [
+    {
+      "key": "baseUrl",
+      "value": "http://<IP_Radmin_provider>:8001",
+      "enabled": true
+    }
+  ]
+}
